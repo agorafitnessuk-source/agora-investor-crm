@@ -264,9 +264,9 @@
     </div>
   </nav>
   <div class="sidebar-footer">
-    <div style="padding:6px 10px 2px;font-size:10px;color:var(--muted);display:flex;align-items:center;gap:4px;">
-      <svg width="8" height="8" viewBox="0 0 8 8" fill="var(--green)"><circle cx="4" cy="4" r="4"/></svg>
-      Auto-saving to this browser
+    <div style="padding:6px 10px 2px;font-size:10px;color:var(--muted);display:flex;align-items:center;gap:4px;" id="sync-status">
+      <svg width="8" height="8" viewBox="0 0 8 8" fill="#6b7280"><circle cx="4" cy="4" r="4"/></svg>
+      Connecting to Sheets…
     </div>
     <div class="user-pill">
       <div class="avatar">RS</div>
@@ -275,8 +275,7 @@
         <div class="user-role">Fundraising Lead</div>
       </div>
     </div>
-    <div style="padding:2px 18px 8px;"><span onclick="resetAllData()" style="font-size:10px;color:var(--muted);cursor:pointer;text-decoration:underline;">Reset to sample data</span></div>
-  </div>
+    <div style="padding:2px 18px 8px;"><span onclick="resetAllData()" style="font-size:10px;color:var(--muted);cursor:pointer;text-decoration:underline;">Reset to sample data</span></div>  </div>
 </aside>
 
 <!-- MAIN -->
@@ -533,6 +532,8 @@ const PROB = { Prospecting:0.10, Contacted:0.25, 'Meeting Held':0.40, 'Due Dilig
 const STAGE_COLORS = { Prospecting:'#94a3b8', Contacted:'#3b82f6', 'Meeting Held':'#6366f1', 'Due Diligence':'#f59e0b', Hot:'#ef4444', Committed:'#16a34a', Passed:'#cbd5e1' };
 const TYPE_COLORS = { VC:'#7c3aed', Angel:'#d97706', 'Family Office':'#2563eb', Corporate:'#db2777', HNW:'#16a34a', Syndicate:'#0891b2' };
 
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyHnk12vtR4289xchgJl5UjN_VLSYbg2q0ZDUyi_qiKdykUcctkId9m7iaYPoZuYb_C8A/exec';
+
 const DEFAULT_INVESTORS = [
   { id:1, name:'Meridian Capital', org:'Meridian Capital Partners', type:'VC', stage:'Hot', ticket:200000, owner:'Richard S', email:'s.blake@meridian.co.uk', source:'Warm Intro', action:'Schedule partner call', notes:'Strong interest in B2B corporate wellness', date:'2026-05-12' },
   { id:2, name:'David Whitmore', org:'Angel Syndicate UK', type:'Angel', stage:'Meeting Held', ticket:50000, owner:'Richard S', email:'d.whitmore@gmail.com', source:'Referral', action:'Send deck follow-up', notes:'Ex-Gymshark advisor', date:'2026-05-18' },
@@ -546,31 +547,72 @@ const DEFAULT_MEETINGS = [
   { id:3, name:'Elevate Ventures', type:'Due Diligence', date:'2026-06-01', outcome:'Decision Pending', notes:'Deep dive on financials, churn, LTV', actions:'Provide data room access' },
 ];
 
-function loadData() {
-  try {
-    const si = localStorage.getItem('agora_investors');
-    const sm = localStorage.getItem('agora_meetings');
-    const sn = localStorage.getItem('agora_nextId');
-    return {
-      investors: si ? JSON.parse(si) : DEFAULT_INVESTORS,
-      meetings: sm ? JSON.parse(sm) : DEFAULT_MEETINGS,
-      nextId: sn ? parseInt(sn) : 6
-    };
-  } catch(e) { return { investors: DEFAULT_INVESTORS, meetings: DEFAULT_MEETINGS, nextId: 6 }; }
+const INV_HEADERS  = ['id','name','org','type','stage','ticket','owner','email','source','action','notes','date'];
+const MEET_HEADERS = ['id','name','type','date','outcome','notes','actions'];
+
+function rowsToObjects(rows, headers) {
+  if (!rows || rows.length < 2) return [];
+  return rows.slice(1).map(r => {
+    const obj = {};
+    headers.forEach((h,i) => obj[h] = r[i] !== undefined ? r[i] : '');
+    if (obj.ticket) obj.ticket = parseFloat(obj.ticket) || 0;
+    if (obj.id)     obj.id     = parseInt(obj.id) || 0;
+    return obj;
+  }).filter(o => o.id && o.name);
 }
 
-function saveData() {
-  try {
-    localStorage.setItem('agora_investors', JSON.stringify(investors));
-    localStorage.setItem('agora_meetings', JSON.stringify(meetings));
-    localStorage.setItem('agora_nextId', nextId);
-  } catch(e) {}
+function objectsToRows(objs, headers) {
+  return [headers, ...objs.map(o => headers.map(h => o[h] !== undefined ? o[h] : ''))];
 }
 
-const _d = loadData();
-let investors = _d.investors;
-let meetings = _d.meetings;
-let nextId = _d.nextId;
+async function gsFetch(sheet) {
+  const r = await fetch(`${SCRIPT_URL}?action=read&sheet=${sheet}`);
+  const json = await r.json();
+  return json.ok ? json.data : [];
+}
+
+async function gsWrite(sheet, rows) {
+  const url = `${SCRIPT_URL}?action=write&sheet=${sheet}&payload=${encodeURIComponent(JSON.stringify(rows))}`;
+  const r = await fetch(url);
+  const json = await r.json();
+  return json.ok;
+}
+
+function setSyncStatus(status) {
+  const el = document.getElementById('sync-status');
+  if (!el) return;
+  const map = {
+    syncing: { text:'Syncing…',      color:'var(--amber)',  dot:'#d97706' },
+    saved:   { text:'Saved to Sheets', color:'var(--green)', dot:'#16a34a' },
+    error:   { text:'Sync error',     color:'var(--red)',    dot:'#dc2626' },
+    loading: { text:'Loading…',       color:'var(--muted)',  dot:'#6b7280' },
+  };
+  const s = map[status] || map.loading;
+  el.innerHTML = `<svg width="8" height="8" viewBox="0 0 8 8" fill="${s.dot}"><circle cx="4" cy="4" r="4"/></svg> <span style="color:${s.color}">${s.text}</span>`;
+}
+
+async function saveData() {
+  setSyncStatus('syncing');
+  try {
+    await Promise.all([
+      gsWrite('Investors', objectsToRows(investors, INV_HEADERS)),
+      gsWrite('Meetings',  objectsToRows(meetings,  MEET_HEADERS)),
+    ]);
+    setSyncStatus('saved');
+  } catch(e) {
+    setSyncStatus('error');
+    // fallback to localStorage
+    try {
+      localStorage.setItem('agora_investors', JSON.stringify(investors));
+      localStorage.setItem('agora_meetings',  JSON.stringify(meetings));
+      localStorage.setItem('agora_nextId',    nextId);
+    } catch(_) {}
+  }
+}
+
+let investors = DEFAULT_INVESTORS;
+let meetings  = DEFAULT_MEETINGS;
+let nextId    = 6;
 let sortKey = null;
 let sortDir = 1;
 
@@ -921,18 +963,45 @@ function exportCSV(type) {
   URL.revokeObjectURL(a.href);
 }
 
+window.resetAllData = async function() {
+  if (!confirm('This will reset all data to sample investors. Are you sure?')) return;
+  investors = DEFAULT_INVESTORS.map(i => ({...i}));
+  meetings  = DEFAULT_MEETINGS.map(m => ({...m}));
+  nextId = 6;
+  await saveData();
+  updateDashboard();
+  renderTable();
+  renderMeetings();
+  renderCommitments();
+};
+
 document.getElementById('investor-modal').addEventListener('click', function(e) { if (e.target === this) closeModal(); });
 document.getElementById('meeting-modal').addEventListener('click', function(e) { if (e.target === this) closeMeetingModal(); });
 
-window.resetAllData = function() {
-  if (!confirm('This will delete all investors and meetings and restore the sample data. Are you sure?')) return;
-  localStorage.removeItem('agora_investors');
-  localStorage.removeItem('agora_meetings');
-  localStorage.removeItem('agora_nextId');
-  location.reload();
-};
+async function initApp() {
+  setSyncStatus('loading');
+  try {
+    const [invRows, meetRows] = await Promise.all([
+      gsFetch('Investors'),
+      gsFetch('Meetings'),
+    ]);
+    const loadedInvestors = rowsToObjects(invRows,  INV_HEADERS);
+    const loadedMeetings  = rowsToObjects(meetRows, MEET_HEADERS);
+    if (loadedInvestors.length > 0) {
+      investors = loadedInvestors;
+      nextId = Math.max(...investors.map(i => i.id)) + 1;
+    }
+    if (loadedMeetings.length > 0) {
+      meetings = loadedMeetings;
+    }
+    setSyncStatus('saved');
+  } catch(e) {
+    setSyncStatus('error');
+  }
+  updateDashboard();
+}
 
-updateDashboard();
+initApp();
 </script>
 </body>
 </html>
