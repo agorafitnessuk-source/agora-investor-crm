@@ -264,13 +264,18 @@
     </div>
   </nav>
   <div class="sidebar-footer">
+    <div style="padding:6px 10px 2px;font-size:10px;color:var(--muted);display:flex;align-items:center;gap:4px;">
+      <svg width="8" height="8" viewBox="0 0 8 8" fill="var(--green)"><circle cx="4" cy="4" r="4"/></svg>
+      Auto-saving to this browser
+    </div>
     <div class="user-pill">
-      <div class="avatar">JT</div>
+      <div class="avatar">RS</div>
       <div class="user-info">
         <div class="user-name">Richard Sharratt</div>
         <div class="user-role">Fundraising Lead</div>
       </div>
     </div>
+    <div style="padding:2px 18px 8px;"><span onclick="resetAllData()" style="font-size:10px;color:var(--muted);cursor:pointer;text-decoration:underline;">Reset to sample data</span></div>
   </div>
 </aside>
 
@@ -362,7 +367,13 @@
       <div class="page-title">Investor Pipeline</div>
       <div class="page-sub">Track and manage all investor relationships</div>
     </div>
-    <button class="add-btn" onclick="openModal()">+ Add Investor</button>
+    <div style="display:flex;gap:8px;">
+      <button class="filter-btn" onclick="exportCSV('investors')" title="Download investors as CSV">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export CSV
+      </button>
+      <button class="add-btn" onclick="openModal()">+ Add Investor</button>
+    </div>
   </div>
 
   <div class="table-card">
@@ -411,7 +422,13 @@
       <div class="page-title">Meetings</div>
       <div class="page-sub">All investor meetings and follow-ups</div>
     </div>
-    <button class="add-btn" onclick="openMeetingModal()">+ Log Meeting</button>
+    <div style="display:flex;gap:8px;">
+      <button class="filter-btn" onclick="exportCSV('meetings')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export CSV
+      </button>
+      <button class="add-btn" onclick="openMeetingModal()">+ Log Meeting</button>
+    </div>
   </div>
   <div class="meeting-list" id="meeting-list"></div>
 </div>
@@ -516,21 +533,44 @@ const PROB = { Prospecting:0.10, Contacted:0.25, 'Meeting Held':0.40, 'Due Dilig
 const STAGE_COLORS = { Prospecting:'#94a3b8', Contacted:'#3b82f6', 'Meeting Held':'#6366f1', 'Due Diligence':'#f59e0b', Hot:'#ef4444', Committed:'#16a34a', Passed:'#cbd5e1' };
 const TYPE_COLORS = { VC:'#7c3aed', Angel:'#d97706', 'Family Office':'#2563eb', Corporate:'#db2777', HNW:'#16a34a', Syndicate:'#0891b2' };
 
-let investors = [
-  { id:1, name:'Meridian Capital', org:'Meridian Capital Partners', type:'VC', stage:'Hot', ticket:200000, owner:'James T', email:'s.blake@meridian.co.uk', source:'Warm Intro', action:'Schedule partner call', notes:'Strong interest in B2B corporate wellness', date:'2026-05-12' },
-  { id:2, name:'David Whitmore', org:'Angel Syndicate UK', type:'Angel', stage:'Meeting Held', ticket:50000, owner:'Emma R', email:'d.whitmore@gmail.com', source:'Referral', action:'Send deck follow-up', notes:'Ex-Gymshark advisor', date:'2026-05-18' },
-  { id:3, name:'Elevate Ventures', org:'Elevate Fund III', type:'VC', stage:'Due Diligence', ticket:300000, owner:'James T', email:'priya@elevate.vc', source:'LinkedIn', action:'DD data room access', notes:'Reviewing financials', date:'2026-05-08' },
-  { id:4, name:'Lynx Family Office', org:'Lynx Capital', type:'Family Office', stage:'Contacted', ticket:100000, owner:'Emma R', email:'t.lynch@lynxcap.com', source:'Event', action:'Book intro call', notes:'Met at SportsTech Summit', date:'2026-05-22' },
-  { id:5, name:'NorthStar Angels', org:'NorthStar Network', type:'Syndicate', stage:'Prospecting', ticket:75000, owner:'James T', email:'fiona@northstarangels.com', source:'Cold Outreach', action:'Send warm intro request', notes:'', date:'2026-05-28' },
+const DEFAULT_INVESTORS = [
+  { id:1, name:'Meridian Capital', org:'Meridian Capital Partners', type:'VC', stage:'Hot', ticket:200000, owner:'Richard S', email:'s.blake@meridian.co.uk', source:'Warm Intro', action:'Schedule partner call', notes:'Strong interest in B2B corporate wellness', date:'2026-05-12' },
+  { id:2, name:'David Whitmore', org:'Angel Syndicate UK', type:'Angel', stage:'Meeting Held', ticket:50000, owner:'Richard S', email:'d.whitmore@gmail.com', source:'Referral', action:'Send deck follow-up', notes:'Ex-Gymshark advisor', date:'2026-05-18' },
+  { id:3, name:'Elevate Ventures', org:'Elevate Fund III', type:'VC', stage:'Due Diligence', ticket:300000, owner:'Richard S', email:'priya@elevate.vc', source:'LinkedIn', action:'DD data room access', notes:'Reviewing financials', date:'2026-05-08' },
+  { id:4, name:'Lynx Family Office', org:'Lynx Capital', type:'Family Office', stage:'Contacted', ticket:100000, owner:'Richard S', email:'t.lynch@lynxcap.com', source:'Event', action:'Book intro call', notes:'Met at SportsTech Summit', date:'2026-05-22' },
+  { id:5, name:'NorthStar Angels', org:'NorthStar Network', type:'Syndicate', stage:'Prospecting', ticket:75000, owner:'Richard S', email:'fiona@northstarangels.com', source:'Cold Outreach', action:'Send warm intro request', notes:'', date:'2026-05-28' },
 ];
-
-let meetings = [
+const DEFAULT_MEETINGS = [
   { id:1, name:'Meridian Capital', type:'Intro Call', date:'2026-05-15', outcome:'Positive - Progress', notes:'Shared overview deck — strong interest in B2B angle', actions:'Send detailed model; arrange site visit' },
   { id:2, name:'David Whitmore', type:'Pitch Meeting', date:'2026-05-20', outcome:'Neutral - To Follow Up', notes:'Discussed unit economics and expansion plan', actions:'Follow up with updated deck and references' },
   { id:3, name:'Elevate Ventures', type:'Due Diligence', date:'2026-06-01', outcome:'Decision Pending', notes:'Deep dive on financials, churn, LTV', actions:'Provide data room access' },
 ];
 
-let nextId = 6;
+function loadData() {
+  try {
+    const si = localStorage.getItem('agora_investors');
+    const sm = localStorage.getItem('agora_meetings');
+    const sn = localStorage.getItem('agora_nextId');
+    return {
+      investors: si ? JSON.parse(si) : DEFAULT_INVESTORS,
+      meetings: sm ? JSON.parse(sm) : DEFAULT_MEETINGS,
+      nextId: sn ? parseInt(sn) : 6
+    };
+  } catch(e) { return { investors: DEFAULT_INVESTORS, meetings: DEFAULT_MEETINGS, nextId: 6 }; }
+}
+
+function saveData() {
+  try {
+    localStorage.setItem('agora_investors', JSON.stringify(investors));
+    localStorage.setItem('agora_meetings', JSON.stringify(meetings));
+    localStorage.setItem('agora_nextId', nextId);
+  } catch(e) {}
+}
+
+const _d = loadData();
+let investors = _d.investors;
+let meetings = _d.meetings;
+let nextId = _d.nextId;
 let sortKey = null;
 let sortDir = 1;
 
@@ -804,6 +844,7 @@ function addInvestor() {
     date: new Date().toISOString().slice(0,10)
   });
   ['f-name','f-org','f-ticket','f-owner','f-email','f-action','f-notes'].forEach(id => document.getElementById(id).value = '');
+  saveData();
   closeModal();
   updateDashboard();
   renderTable();
@@ -812,6 +853,7 @@ function addInvestor() {
 function deleteInvestor(id) {
   if (!confirm('Remove this investor?')) return;
   investors = investors.filter(i => i.id !== id);
+  saveData();
   renderTable();
   updateDashboard();
 }
@@ -845,13 +887,50 @@ function addMeeting() {
     actions: document.getElementById('m-actions').value
   });
   ['m-name','m-date','m-notes','m-actions'].forEach(id => document.getElementById(id).value = '');
+  saveData();
   closeMeetingModal();
   renderMeetings();
   document.getElementById('nav-meetings-count').textContent = meetings.length;
 }
 
+function exportCSV(type) {
+  let headers, rows, filename;
+  if (type === 'investors') {
+    headers = ['Ref','Name','Organisation','Type','Stage','Ticket Size (£)','Probability','Weighted Value (£)','Owner','Email','Lead Source','Next Action','Notes','Date Added'];
+    rows = investors.map(i => [
+      'AGO-' + String(i.id).padStart(3,'0'),
+      i.name, i.org, i.type, i.stage,
+      i.ticket || '',
+      Math.round((PROB[i.stage]||0)*100) + '%',
+      Math.round((i.ticket||0) * (PROB[i.stage]||0)),
+      i.owner, i.email, i.source, i.action, i.notes, i.date
+    ]);
+    filename = 'Agora_Investors_' + new Date().toISOString().slice(0,10) + '.csv';
+  } else {
+    headers = ['Investor','Meeting Type','Date','Outcome','Notes','Action Items'];
+    rows = meetings.map(m => [m.name, m.type, m.date, m.outcome, m.notes, m.actions]);
+    filename = 'Agora_Meetings_' + new Date().toISOString().slice(0,10) + '.csv';
+  }
+  const escape = v => '"' + String(v||'').replace(/"/g,'""') + '"';
+  const csv = [headers.map(escape).join(','), ...rows.map(r => r.map(escape).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 document.getElementById('investor-modal').addEventListener('click', function(e) { if (e.target === this) closeModal(); });
 document.getElementById('meeting-modal').addEventListener('click', function(e) { if (e.target === this) closeMeetingModal(); });
+
+window.resetAllData = function() {
+  if (!confirm('This will delete all investors and meetings and restore the sample data. Are you sure?')) return;
+  localStorage.removeItem('agora_investors');
+  localStorage.removeItem('agora_meetings');
+  localStorage.removeItem('agora_nextId');
+  location.reload();
+};
 
 updateDashboard();
 </script>
