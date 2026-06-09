@@ -565,17 +565,44 @@ function objectsToRows(objs, headers) {
   return [headers, ...objs.map(o => headers.map(h => o[h] !== undefined ? o[h] : ''))];
 }
 
+// JSONP-based calls to bypass CORS restriction on GitHub Pages
+function jsonpCall(params) {
+  return new Promise((resolve, reject) => {
+    const cbName = 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+    const timeout = setTimeout(() => {
+      delete window[cbName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+      reject(new Error('Timeout'));
+    }, 15000);
+
+    window[cbName] = function(data) {
+      clearTimeout(timeout);
+      delete window[cbName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+      resolve(data);
+    };
+
+    const qs = Object.entries({...params, callback: cbName})
+      .map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
+    const script = document.createElement('script');
+    script.src = SCRIPT_URL + '?' + qs;
+    script.onerror = () => { clearTimeout(timeout); reject(new Error('Script load error')); };
+    document.head.appendChild(script);
+  });
+}
+
 async function gsFetch(sheet) {
-  const r = await fetch(`${SCRIPT_URL}?action=read&sheet=${sheet}`);
-  const json = await r.json();
-  return json.ok ? json.data : [];
+  try {
+    const data = await jsonpCall({ action: 'read', sheet });
+    return data.ok ? data.data : [];
+  } catch(e) { return []; }
 }
 
 async function gsWrite(sheet, rows) {
-  const url = `${SCRIPT_URL}?action=write&sheet=${sheet}&payload=${encodeURIComponent(JSON.stringify(rows))}`;
-  const r = await fetch(url);
-  const json = await r.json();
-  return json.ok;
+  try {
+    const data = await jsonpCall({ action: 'write', sheet, payload: JSON.stringify(rows) });
+    return data.ok;
+  } catch(e) { return false; }
 }
 
 function setSyncStatus(status) {
@@ -592,6 +619,13 @@ function setSyncStatus(status) {
 }
 
 async function saveData() {
+  // Always save to localStorage immediately as backup
+  try {
+    localStorage.setItem('agora_investors', JSON.stringify(investors));
+    localStorage.setItem('agora_meetings',  JSON.stringify(meetings));
+    localStorage.setItem('agora_nextId',    String(nextId));
+  } catch(_) {}
+
   setSyncStatus('syncing');
   try {
     await Promise.all([
@@ -601,12 +635,6 @@ async function saveData() {
     setSyncStatus('saved');
   } catch(e) {
     setSyncStatus('error');
-    // fallback to localStorage
-    try {
-      localStorage.setItem('agora_investors', JSON.stringify(investors));
-      localStorage.setItem('agora_meetings',  JSON.stringify(meetings));
-      localStorage.setItem('agora_nextId',    nextId);
-    } catch(_) {}
   }
 }
 
